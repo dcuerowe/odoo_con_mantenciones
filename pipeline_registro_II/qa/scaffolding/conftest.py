@@ -43,7 +43,7 @@ def patch_externals(monkeypatch):
     """Parchea los bordes externos que `processor` importó por nombre:
     `processor.user` (HTTP Connecteam) y `processor.informe_pdf_profesional`
     (HTTP imágenes + reportlab). Devuelve el nombre de técnico usado, que existe
-    en el dict `operators` de processor (→ id 145)."""
+    en el dict `operators` de processor (→ id 5799)."""
     import processor
 
     tecnico = "Diego Marchant"

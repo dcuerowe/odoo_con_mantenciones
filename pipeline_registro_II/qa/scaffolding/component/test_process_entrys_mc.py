@@ -177,7 +177,7 @@ def test_mc_crear_operativo_si(patch_externals, spy):  # TC-MC-03
     assert v.get("x_studio_tipo_de_trabajo") == "Mantención Correctiva"
     writes = spy.writes("maintenance.request")
     assert any(w.get("stage_id") == 5 for _, w in writes)
-    assert any(w.get("x_studio_tcnico") == 145 and "close_date" in w for _, w in writes)
+    assert any(w.get("x_studio_tcnico") == 5799 and "close_date" in w for _, w in writes)
 
 
 def test_mc_crear_operativo_no(patch_externals, spy):  # TC-MC-04

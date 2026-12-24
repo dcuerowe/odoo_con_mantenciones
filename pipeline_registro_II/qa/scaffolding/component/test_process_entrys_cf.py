@@ -180,8 +180,8 @@ def test_cf_proximidad_actualiza_tecnico_operativo_si(patch_externals, spy):
     spy.queue("read", "maintenance.request",
               [{"schedule_date": "2026-05-25", "stage_id": [2, "Nuevo"], "name": "nueva", "archive": False}])
     _run(spy, _cf_df(operativo="Sí"))
-    # 145 = id de "Diego Marchant" en processor.operators (técnico del fixture patch_externals)
-    assert any(ids == [202] and w.get("x_studio_tcnico") == 145
+    # 5799 = id de "Diego Marchant" en processor.operators (técnico del fixture patch_externals)
+    assert any(ids == [202] and w.get("x_studio_tcnico") == 5799
                for ids, w in spy.writes("maintenance.request")), spy.dump()
 
 
@@ -193,5 +193,5 @@ def test_cf_proximidad_actualiza_tecnico_operativo_no(patch_externals, spy):
     spy.queue("read", "maintenance.request",
               [{"schedule_date": "2026-05-25", "stage_id": [2, "Nuevo"], "name": "nueva", "archive": False}])
     _run(spy, _cf_df(operativo="No"))
-    assert any(ids == [202] and w.get("x_studio_tcnico") == 145
+    assert any(ids == [202] and w.get("x_studio_tcnico") == 5799
                for ids, w in spy.writes("maintenance.request")), spy.dump()
