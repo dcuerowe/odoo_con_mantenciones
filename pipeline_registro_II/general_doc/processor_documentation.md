@@ -401,11 +401,15 @@ flowchart TD
     A{"t"}
     A -->|E| B["Crear Extracción (stage=5 inicial 4, luego write a 5) + close_date"]
     B --> B1["new_location_E: 594 si destino='Bodega cliente', 593 si 'Laboratorio | Metrocal', si no False"]
-    B1 --> B2["archive=True salvo alcance_R == 'Otro'"]
+    B1 --> B2["assign_date=False"]
 
     A -->|I| C["Crear Instalación stage=5 + close_date + feedback"]
     C --> C1["Actualizar x_studio_location=id_punto, assign_date=fecha"]
 ```
+
+> **Orden de escritura:** en todas las ramas de R, `_actualizar_ubicacion_equipo()` escribe `x_studio_location` y `assign_date` justo después de crear la solicitud de Extracción/Instalación, antes del inbox y del cierre de actividad. Así, un fallo en esos pasos no deja al equipo con la ubicación anterior.
+>
+> **Sin `Destino` (E):** se avisa al inbox (`'M'`). En "Ciclo de calibración" no se crea solicitud ni se mueve el equipo; en los demás motivos la extracción continúa y el equipo queda sin ubicación.
 
 ### 8.7 Followers Específicos del Módulo R
 
@@ -595,4 +599,4 @@ El pipeline utiliza bloques `try/except` anidados con `traceback.print_exc()` pa
 | Búsqueda de equipo                   | `continue` al siguiente equipo   |
 | Creación/actualización de solicitud | `continue` al siguiente equipo   |
 | Notificación (message_post)          | `print` del error, no interrumpe |
-| Cierre de actividad                   | `continue`, no crítico          |
+| Cierre de actividad                   | No crítico; en R solo `print`    |

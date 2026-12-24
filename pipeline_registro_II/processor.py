@@ -203,6 +203,25 @@ def _fijar_tipo_trabajo(odoo_client, request_id, tipo_trabajo):
         print(f"Error al fijar el tipo de trabajo '{tipo_trabajo}' en la request {request_id}: {e}")
 
 
+def _actualizar_ubicacion_equipo(odoo_client, equipment_id, ubicacion, fecha_asignacion):
+    """Escribe x_studio_location y assign_date en el equipo (módulo R).
+
+    Extracción: ubicación de destino y assign_date vacío (False).
+    Instalación: id del punto y fecha de la visita.
+    Solo deben ir campos existentes en maintenance.equipment: con uno inválido
+    (p.ej. 'archive', que es de maintenance.request) Odoo rechaza todo el write.
+    """
+    try:
+        odoo_client.write(
+            'maintenance.equipment',
+            [equipment_id],
+            {'x_studio_location': ubicacion, 'assign_date': fecha_asignacion}
+        )
+    except Exception as e:
+        print(f"Error al actualizar la ubicación del equipo {equipment_id}: {e}")
+        print(traceback.format_exc())
+
+
 def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sharepoint_client=None):
 
     for i, r in ordered_responses.iterrows():
@@ -1929,7 +1948,7 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                             serial_R = normalizar_serial(dic_trabajo_R[f'{filtro_R_E} | N° de serie'])
                             obs_R = dic_trabajo_R[f'{filtro_general} | Observación']
                             alcance_R = dic_trabajo_R[f'{filtro_general} | Motivo de reemplazo']
-                            destino_R = dic_trabajo_R[f'{filtro_R_E} | Destino'] if t == "E" else None
+                            destino_R = dic_trabajo_R.get(f'{filtro_R_E} | Destino') if t == "E" else None
                             trabajo_R = t
 
 
@@ -1997,6 +2016,28 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                 informe_codificado_R)
                                         
                                         continue                       
+
+                                    # Extracción sin "Destino" informado: se deriva a revisión manual.
+                                    if t == "E" and not destino_R:
+                                        try:
+                                            inbox(ot, operators[tecnico], fecha, id_punto, tipo_R, modelo_R, serial_R, t, odoo_client,
+                                                    f'Extracción sin destino indicado. Validar ubicación del equipo | {nombre_archivo_R}',
+                                                    'M',
+                                                    False,
+                                                    'Nuevo',
+                                                    nombre_archivo_R,
+                                                    informe_codificado_R)
+                                        except Exception as e:
+                                            print(f"Error al notificar extracción sin destino: {e}")
+                                            print(traceback.format_exc())
+
+                                        # En calibración el destino define el flujo (laboratorio o bodega):
+                                        # sin él no se crea la solicitud ni se mueve el equipo. En los demás
+                                        # motivos se continúa y el equipo queda sin ubicación.
+                                        if alcance_R == "Ciclo de calibración":
+                                            detalle_op(resumen, ot, tecnico, fecha, proyecto, punto, tipo_R, modelo_R, serial_R, t,
+                                                    'Extracción sin destino indicado')
+                                            continue
 
                                     if alcance_R == "Ciclo de calibración":
 
@@ -2125,6 +2166,10 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                                 )
                                                                 _fijar_tipo_trabajo(odoo_client, created_request_E, 'Extracción')
 
+                                                                # Antes del inbox y del cierre de actividad: un fallo ahí no debe
+                                                                # dejar al equipo con la ubicación anterior.
+                                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 593, False) # Laboratorio
+
                                                                 follow = odoo_client.message_subscribe(
                                                                         'maintenance.request',
                                                                         [created_request_E],
@@ -2185,34 +2230,16 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
 
                                                                     except Exception as e:
                                                                         print(f"Error al actualizar la actividad de mantenimiento asociada: {e}")
-                                                                        continue        
                                                                 except Exception as e:
                                                                     print(f"Error al buscar la actividad de manteniminto asociada: {e}") 
-                                                                    continue   
 
                                                             except Exception as e:
-                                                                print(f"Error al crear request MP para la OT-{dic_trabajo_R['#']} en Odoo: {type(e)}")
+                                                                print(f"Error al crear request MP para la OT-{ot} en Odoo: {type(e)}")
                                                                 print(traceback.format_exc())
                                                                 continue
 
                                                             
                         
-                                                            #Actualizamos ubicación del equipo
-                                                            try:
-                                                                new_location_CI = {
-                                                                    'x_studio_location': 593, # Laboratorio
-                                                                    'assign_date': False,
-                                                                }
-                                                                # Actualizamos la ubicación en el perfil del equipo
-                                                                
-                                                                update_location_CI = odoo_client.write(
-                                                                    'maintenance.equipment',
-                                                                    [number_equipment_R], 
-                                                                    new_location_CI
-                                                                )
-                                                            except Exception as e:
-                                                                print(e)
-                                                                print(traceback.format_exc())
 
 
                                                         # El equipo tiene todas sus solicitudes de calibración previas terminadas    
@@ -2263,9 +2290,8 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                                         'Resuelto')
                                                         
                                                             except Exception as e:
-                                                                print(f"Error al crear request MP para la OT-{dic_trabajo_R['#']} en Odoo: {type(e)}")
+                                                                print(f"Error al crear request MP para la OT-{ot} en Odoo: {type(e)}")
                                                                 print(traceback.format_exc())
-                                                                continue
 
 
                                                             # Creación de request de Extracción
@@ -2286,6 +2312,10 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                                     fields_values_OT_E
                                                                 )
                                                                 _fijar_tipo_trabajo(odoo_client, created_request_E, 'Extracción')
+
+                                                                # Antes del inbox y del cierre de actividad: un fallo ahí no debe
+                                                                # dejar al equipo con la ubicación anterior.
+                                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 593, False) # Laboratorio
 
                                                                 follow = odoo_client.message_subscribe(
                                                                         'maintenance.request',
@@ -2348,35 +2378,16 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
 
                                                                     except Exception as e:
                                                                         print(f"Error al actualizar la actividad de mantenimiento asociada: {e}")
-                                                                        continue        
                                                                 except Exception as e:
                                                                     print(f"Error al buscar la actividad de manteniminto asociada: {e}") 
-                                                                    continue   
                                                                 
 
 
                                                             except Exception as e:
-                                                                print(f"Error al crear request MP para la OT-{dic_trabajo_R['#']} en Odoo: {type(e)}")
+                                                                print(f"Error al crear request MP para la OT-{ot} en Odoo: {type(e)}")
                                                                 print(traceback.format_exc())
                                                                 continue
 
-                                                            #Actualizamos ubicación del equipo
-
-                                                            try:
-                                                                new_location_CI = {
-                                                                    'x_studio_location': 593, # Laboratorio
-                                                                    'assign_date': False,
-                                                                }
-                                                                # Actualizamos la ubicación en el perfil del equipo
-                                                                
-                                                                update_location_CI = odoo_client.write(
-                                                                    'maintenance.equipment',
-                                                                    [number_equipment_R], 
-                                                                    new_location_CI
-                                                                )
-                                                            except Exception as e:
-                                                                print(e)
-                                                                print(traceback.format_exc())
 
                                                     # Equipo sin ningun trabajo de calibración previo
                                                     else:
@@ -2424,9 +2435,8 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                                     'Resuelto')
                                                     
                                                         except Exception as e:
-                                                            print(f"Error al crear request MP para la OT-{dic_trabajo_R['#']} en Odoo: {type(e)}")
+                                                            print(f"Error al crear request MP para la OT-{ot} en Odoo: {type(e)}")
                                                             print(traceback.format_exc())
-                                                            continue
 
 
                                                         # Creación de request de Extracción
@@ -2447,6 +2457,10 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                                 fields_values_OT_E
                                                             )
                                                             _fijar_tipo_trabajo(odoo_client, created_request_E, 'Extracción')
+
+                                                            # Antes del inbox y del cierre de actividad: un fallo ahí no debe
+                                                            # dejar al equipo con la ubicación anterior.
+                                                            _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 593, False) # Laboratorio
 
                                                             follow = odoo_client.message_subscribe(
                                                                     'maintenance.request',
@@ -2509,33 +2523,14 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
 
                                                                 except Exception as e:
                                                                     print(f"Error al actualizar la actividad de mantenimiento asociada: {e}")
-                                                                    continue        
                                                             except Exception as e:
                                                                 print(f"Error al buscar la actividad de manteniminto asociada: {e}") 
-                                                                continue   
 
                                                         except Exception as e:
-                                                            print(f"Error al crear request MP para la OT-{dic_trabajo_R['#']} en Odoo: {type(e)}")
+                                                            print(f"Error al crear request MP para la OT-{ot} en Odoo: {type(e)}")
                                                             print(traceback.format_exc())
                                                             continue
 
-                                                        #Actualizamos ubicación del equipo
-
-                                                        try:
-                                                            new_location_CI = {
-                                                                'x_studio_location': 593, # Laboratorio
-                                                                'assign_date': False,
-                                                            }
-                                                            # Actualizamos la ubicación en el perfil del equipo
-                                                            
-                                                            update_location_CI = odoo_client.write(
-                                                                'maintenance.equipment',
-                                                                [number_equipment_R], 
-                                                                new_location_CI
-                                                            )
-                                                        except Exception as e:
-                                                            print(e)
-                                                            print(traceback.format_exc())
                                                         
                                                 except Exception as e:
                                                             print(e)
@@ -2562,6 +2557,10 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                         fields_values_OT_E
                                                     )
                                                     _fijar_tipo_trabajo(odoo_client, created_request_E, 'Extracción')
+
+                                                    # Antes del inbox y del cierre de actividad: un fallo ahí no debe
+                                                    # dejar al equipo con la ubicación anterior.
+                                                    _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 594, False) # Bodega cliente
 
                                                     follow = odoo_client.message_subscribe(
                                                             'maintenance.request',
@@ -2624,34 +2623,15 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
 
                                                         except Exception as e:
                                                             print(f"Error al actualizar la actividad de mantenimiento asociada: {e}")
-                                                            continue        
                                                     except Exception as e:
                                                         print(f"Error al buscar la actividad de manteniminto asociada: {e}") 
-                                                        continue   
 
 
                                                 except Exception as e:
-                                                    print(f"Error al crear request MP para la OT-{dic_trabajo_R['#']} en Odoo: {type(e)}")
+                                                    print(f"Error al crear request MP para la OT-{ot} en Odoo: {type(e)}")
                                                     print(traceback.format_exc())
                                                     continue
 
-                                                #Actualizamos ubicación del equipo
-
-                                                try:
-                                                    new_location_CI = {
-                                                        'x_studio_location': 594, # Bodega cliente
-                                                        'assign_date': False,
-                                                    }
-                                                    # Actualizamos la ubicación en el perfil del equipo
-                                                    
-                                                    update_location_CI = odoo_client.write(
-                                                        'maintenance.equipment',
-                                                        [number_equipment_R], 
-                                                        new_location_CI
-                                                    )
-                                                except Exception as e:
-                                                    print(e)
-                                                    print(traceback.format_exc())
 
 
                                         else:
@@ -2826,6 +2806,10 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                 )
                                                 _fijar_tipo_trabajo(odoo_client, created_request_I, 'Instalación')
 
+                                                # Antes del inbox y del cierre de actividad: un fallo ahí no debe
+                                                # dejar al equipo con la ubicación anterior.
+                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, id_punto, fecha)
+
                                                 follow = odoo_client.message_subscribe(
                                                         'maintenance.request',
                                                         [created_request_I],
@@ -2893,27 +2877,10 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                     print(f"Error al buscar la actividad de manteniminto asociada: {e}")
 
                                             except Exception as e:
-                                                print(f"Error al crear request MP para la OT-{dic_trabajo_R['#']} en Odoo: {type(e)}")
+                                                print(f"Error al crear request MP para la OT-{ot} en Odoo: {type(e)}")
                                                 print(traceback.format_exc())
                                                 continue
 
-                                            #Actualizamos ubicación del equipo
-
-                                            try:
-                                                new_location_I = {
-                                                    'x_studio_location': id_punto, # Bodega cliente
-                                                    'assign_date': fecha,
-                                                }
-                                                # Actualizamos la ubicación en el perfil del equipo
-
-                                                update_location_I = odoo_client.write(
-                                                    'maintenance.equipment',
-                                                    [number_equipment_R],
-                                                    new_location_I
-                                                )
-                                            except Exception as e:
-                                                print(e)
-                                                print(traceback.format_exc())
 
 
                                     # Tratamiento de reemplazos ante daños
@@ -2938,6 +2905,16 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                     fields_values_OT_E
                                                 )
                                                 _fijar_tipo_trabajo(odoo_client, created_request_E, 'Extracción')
+
+                                                # Antes del inbox y del cierre de actividad: un fallo ahí no debe
+                                                # dejar al equipo con la ubicación anterior.
+                                                if destino_R == "Bodega cliente":
+                                                    ubicacion_E = 594
+                                                elif destino_R == 'Laboratorio | Metrocal':
+                                                    ubicacion_E = 593
+                                                else:
+                                                    ubicacion_E = False
+                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, ubicacion_E, False)
 
                                                 follow = odoo_client.message_subscribe(
                                                         'maintenance.request',
@@ -2998,34 +2975,15 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
 
                                                     except Exception as e:
                                                         print(f"Error al actualizar la actividad de mantenimiento asociada: {e}")
-                                                        continue        
                                                 except Exception as e:
                                                     print(f"Error al buscar la actividad de manteniminto asociada: {e}") 
-                                                    continue   
 
                                             except Exception as e:
-                                                print(f"Error al crear request MP para la OT-{dic_trabajo_R['#']} en Odoo: {type(e)}")
+                                                print(f"Error al crear request MP para la OT-{ot} en Odoo: {type(e)}")
                                                 print(traceback.format_exc())
                                                 continue
 
 
-                                            #Actualizamos ubicación del equipo
-                                            try:
-                                                new_location_E = {
-                                                    'x_studio_location': 594 if destino_R == "Bodega cliente" else (593 if destino_R == 'Laboratorio | Metrocal' else False) , # Bodega cliente
-                                                    'assign_date': False,
-                                                    'archive': True if alcance_R != "Otro" else False
-                                                }
-                                                # Actualizamos la ubicación en el perfil del equipo
-                                                
-                                                update_location_E = odoo_client.write(
-                                                    'maintenance.equipment',
-                                                    [number_equipment_R], 
-                                                    new_location_E
-                                                )
-                                            except Exception as e:
-                                                print(e)
-                                                print(traceback.format_exc())
 
                                     
                                         else:
@@ -3047,6 +3005,10 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                     fields_values_OT_I
                                                 )
                                                 _fijar_tipo_trabajo(odoo_client, created_request_I, 'Instalación')
+
+                                                # Antes del inbox y del cierre de actividad: un fallo ahí no debe
+                                                # dejar al equipo con la ubicación anterior.
+                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, id_punto, fecha)
 
                                                 follow = odoo_client.message_subscribe(
                                                         'maintenance.request',
@@ -3115,27 +3077,10 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                     print(f"Error al buscar la actividad de manteniminto asociada: {e}")
 
                                             except Exception as e:
-                                                print(f"Error al crear request MP para la OT-{dic_trabajo_R['#']} en Odoo: {type(e)}")
+                                                print(f"Error al crear request MP para la OT-{ot} en Odoo: {type(e)}")
                                                 print(traceback.format_exc())
                                                 continue
 
-                                            #Actualizamos ubicación del equipo
-
-                                            try:
-                                                new_location_I = {
-                                                    'x_studio_location': id_punto, # Bodega cliente
-                                                    'assign_date': fecha,
-                                                }
-                                                # Actualizamos la ubicación en el perfil del equipo
-
-                                                update_location_I = odoo_client.write(
-                                                    'maintenance.equipment',
-                                                    [number_equipment_R],
-                                                    new_location_I
-                                                )
-                                            except Exception as e:
-                                                print(e)
-                                                print(traceback.format_exc())
 
                                 #El número se serie no se encuentra
                                 else:

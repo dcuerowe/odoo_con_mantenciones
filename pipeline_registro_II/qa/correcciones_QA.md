@@ -6,6 +6,40 @@ documenta el defecto, la causa, el cambio y la prueba que lo respalda.
 
 ---
 
+## Módulo R: ubicación y `assign_date` no se actualizaban en extracciones · 2026-12-24
+
+**Severidad:** Alta (falla silenciosa) · **Archivos:** `processor.py` (módulo R) · **Estado:** Corregido
+
+### Causa
+
+1. **Daño:** el `write` del equipo incluía `archive`, campo de `maintenance.request`. No
+   figura en `maintenance.equipment` (introspección de la base dev), por lo que Odoo
+   rechazaría el `write` completo.
+2. **Extracción:** si fallaba el cierre de la actividad, un `continue` saltaba el movimiento
+   del equipo.
+3. **E e I:** un técnico o tipo de equipo no mapeado hacía fallar el inbox antes de mover
+   el equipo.
+4. **`Destino` vacío:** `KeyError` fuera del `try`, que detenía `process_entrys`.
+5. **Manejo de errores:** los `except` de R imprimían `dic_trabajo_R['#']`, clave que no existe en
+   ese módulo, y volvían a fallar. Ahora usan `ot`.
+
+### Corrección
+
+- Helper `_actualizar_ubicacion_equipo()`, llamado justo después de crear la solicitud y sin
+  `archive`.
+- Se quitaron los `continue` del cierre de actividad en E y los de la creación de la
+  Calibración: si esta falla, la Extracción igual se registra.
+- Sin `Destino`: aviso al inbox. En calibración queda a revisión manual; en los demás motivos
+  el equipo queda sin ubicación.
+
+### Verificación
+
+`qa/scaffolding/component/test_process_entrys_r.py`: `test_r_ubicacion_y_assign_date`,
+`test_r_mueve_equipo_con_tecnico_o_tipo_no_mapeado` y `test_r_sin_destino_avisa_y_no_aborta`.
+Pendiente: validar contra un Odoo real (la base test no respondió).
+
+---
+
 ## UnboundLocalError `created_request_CI` en el sub-flujo de Instalación del módulo R · 2026-06-09
 
 **Severidad:** Alta (aborta el flujo) · **Archivos:** `processor.py` (módulo R, ramas "I") · **Estado:** Corregido

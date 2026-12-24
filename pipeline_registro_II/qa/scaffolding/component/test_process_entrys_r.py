@@ -7,6 +7,7 @@ Punto '1' a propósito (el '3' tiene un hack que lo omite, L1698).
 """
 
 import pandas as pd
+import pytest
 
 import processor
 
@@ -177,3 +178,98 @@ def test_r_followers(patch_externals, spy):
             [c.args for c in spy.calls_of("message_subscribe", "maintenance.request")]]
     assert subs, "R debe suscribir followers a las solicitudes"
     assert all(5205 in s and 172 in s for s in subs), f"followers R inesperados: {subs}"
+
+
+# ---------- x_studio_location + assign_date en cada rama ---------- #
+FECHA = "2026-05-26 10:00:00"
+EQ_E, EQ_I = 41, 42
+CAL, LAB, BOD = "Ciclo de calibración", "Laboratorio | Metrocal", "Bodega cliente"
+ENTRA = {"x_studio_location": PUNTO_ID, "assign_date": FECHA}
+
+
+def _sale(loc):
+    return {"x_studio_location": loc, "assign_date": False}
+
+
+def _escenario(spy, monkeypatch, calibraciones=None):
+    """Equipos distintos para E/I y un `write` que, como Odoo, rechaza completo
+    el write si trae un campo que no existe en maintenance.equipment."""
+    _equipo_ok(spy)
+    if calibraciones is not None:
+        spy.set_default("search", "maintenance.request", [1822])
+        spy.set_default("read", "maintenance.request", calibraciones)
+    search_read, write = spy.search_read, spy.write
+
+    def _search_read(model, domain, fields=None, limit=None):
+        res = search_read(model, domain, fields, limit)
+        if model == "maintenance.equipment":
+            eid = EQ_E if "SN-E" in str(domain) else EQ_I
+            return [{"id": eid, "x_studio_location": [7, LOC]}]
+        return res
+
+    def _write(model, ids, values):
+        if model == "maintenance.equipment":
+            extra = set(values) - {"x_studio_location", "assign_date"}
+            if extra:
+                raise ValueError(f"Invalid field {extra} on model {model!r}")
+        return write(model, ids, values)
+
+    monkeypatch.setattr(spy, "search_read", _search_read)
+    monkeypatch.setattr(spy, "write", _write)
+
+
+def _estado(spy):
+    return {ids[0]: vals for ids, vals in spy.writes("maintenance.equipment")}
+
+
+def _cal(stage):
+    return [{"schedule_date": "2026-05-20", "stage_id": [stage, "x"],
+             "name": "Calibración OT", "archive": False}]
+
+
+@pytest.mark.parametrize("actividad", [[{"id": 555}], []], ids=["con_act", "sin_act"])
+@pytest.mark.parametrize("motivo,destino,calibraciones,loc", [
+    (CAL, LAB, None, 593),       # sin calibraciones previas
+    (CAL, LAB, _cal(5), 593),    # todas finalizadas
+    (CAL, LAB, _cal(1), 593),    # una programada
+    (CAL, BOD, None, 594),
+    ("Otro", BOD, None, 594),
+    ("Otro", LAB, None, 593),
+    ("Otro", "Desecho", None, False),
+    ("Daño", BOD, None, 594),
+    ("Daño", LAB, None, 593),
+])
+def test_r_ubicacion_y_assign_date(patch_externals, spy, monkeypatch,
+                                   motivo, destino, calibraciones, loc, actividad):
+    _escenario(spy, monkeypatch, calibraciones)
+    spy.set_default("search_read", "mail.activity", actividad)
+    _run(spy, _r_df(motivo=motivo, destino=destino))
+    assert _estado(spy) == {EQ_E: _sale(loc), EQ_I: ENTRA}, spy.dump()
+
+
+@pytest.mark.parametrize("motivo,destino,loc", [
+    (CAL, LAB, 593), (CAL, BOD, 594), ("Daño", BOD, 594)])
+@pytest.mark.parametrize("falla", ["tecnico", "tipo"])
+def test_r_mueve_equipo_con_tecnico_o_tipo_no_mapeado(patch_externals, spy, monkeypatch,
+                                                      falla, motivo, destino, loc):
+    _escenario(spy, monkeypatch)
+    df = _r_df(motivo=motivo, destino=destino)
+    if falla == "tecnico":
+        monkeypatch.setattr(processor, "user", lambda *a, **k: "Sin Mapear")
+    else:
+        df["1.2.1 R | Tipo equipo/instrumento a reemplazar"] = "Tipo sin mapear"
+    _run(spy, df)
+    assert _estado(spy) == {EQ_E: _sale(loc), EQ_I: ENTRA}, spy.dump()
+
+
+@pytest.mark.parametrize("motivo,esperado", [
+    (CAL, {EQ_I: ENTRA}),                         # queda a revisión manual
+    ("Daño", {EQ_E: _sale(False), EQ_I: ENTRA}),  # sale sin ubicación
+])
+def test_r_sin_destino_avisa_y_no_aborta(patch_externals, spy, monkeypatch, motivo, esperado):
+    _escenario(spy, monkeypatch)
+    _run(spy, _r_df(motivo=motivo).drop(columns=["1.2.1 R (E) | Destino"]))
+    assert _estado(spy) == esperado, spy.dump()
+    avisos = [m for m in _inbox(spy, "x_studio_mensaje") if "sin destino indicado" in m]
+    assert len(avisos) == 1
+    assert ("Extracción" in _tipos(spy)) == (motivo != CAL)
