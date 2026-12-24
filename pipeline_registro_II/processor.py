@@ -3246,99 +3246,6 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                         
                                         continue
 
-                                    # Si el equipo no tiene ubicación definida
-                                    if location_I == False:
-                                        
-                                        # Búsqueda del punto dentro de la base de Odoo
-
-                                        new_location_I = {
-                                                'x_studio_location': id_punto,
-                                                'assign_date': f"{fecha}",
-                                            }
-
-                                        # Actualizamos la ubicación en el perfil del equipo
-                                        try:
-                                            update_location_I = odoo_client.write(
-                                                'maintenance.equipment',
-                                                [number_equipment_I], 
-                                                new_location_I
-                                            )
-
-                                            detalle_op(exito, ot, tecnico, fecha, proyecto, punto, tipo_I, modelo_I, serial_I, id,
-                                                    f'Se asocia correctamente el dispositivo con el punto de monitoreo {punto}')                                       
-                                            
-                                        except:
-                                            try:
-                                                star_location = odoo_client.message_post(
-                                                    'maintenance.equipment',
-                                                    number_equipment_I,
-                                                    f"<p><b>Ubicación de Instalación:</b> [{proyecto}] {punto}</p>"
-                                                )
-                                            except Exception as e:
-                                                print(f'Error al notificar la nueva ubicación del equipo en Odoo: {e}')
-                                    
-
-                                    elif location_I != f'[{proyecto}] {punto}' :
-
-                                        new_location_I = {
-                                            'x_studio_location': id_punto,
-                                            'assign_date': f"{dic_trabajo_I['Fecha visita ']}",
-                                        }
-
-
-                                        try:
-
-                                            # Actualización de la ubicación del equipo
-                                            update_location_I = odoo_client.write(
-                                                'maintenance.equipment',
-                                                [number_equipment_I],
-                                                new_location_I
-                                            )
-
-                                            detalle_op(resumen, ot, tecnico, fecha, proyecto, punto, tipo_I, modelo_I, serial_I, id,
-                                                        f'El dispositivo ahora se encuentra en [{proyecto}] {punto}')
-
-                                            # 'Bodega cliente' es el flujo esperado de una instalación (el equipo
-                                            # estaba en bodega esperando terreno): se mueve la ubicación pero NO se
-                                            # notifica 'Cambio de ubicación' (ni chatter ni inbox) para no generar
-                                            # ruido en la bandeja del revisor.
-                                            if location_I != "Bodega cliente":
-
-                                                attachment_I = odoo_client.create(
-                                                    "ir.attachment",
-                                                    {
-                                                        "name": nombre_archivo_I,
-                                                        "type": "binary",
-                                                        "datas": informe_codificado_I,
-                                                        "res_model": 'maintenance.equipment',
-                                                        "res_id": number_equipment_I,
-                                                        "mimetype": "application/pdf",
-                                                    }
-                                                )
-
-
-                                                new_location = odoo_client.message_post(
-                                                    'maintenance.equipment',
-                                                    number_equipment_I,
-                                                    f"<p><b>Cambio de ubicación:</b> {location_I} => [{proyecto}] {punto}</p><p><b>Ejecutor:</b> {tecnico}</p>",
-                                                    attachment_ids=[attachment_I]
-                                                )
-
-
-                                                inbox(ot, operators[tecnico], fecha, id_punto, tipo_I, modelo_I, serial_I, id, odoo_client,
-                                                        f'Equipo pasa de {location_I} a [{proyecto}] {punto}). Validar cambio {nombre_archivo_I}',
-                                                        'N',
-                                                        'Cambio de ubicación',
-                                                        'En proceso',
-                                                        nombre_archivo_I,
-                                                        informe_codificado_I)
-
-
-
-                                        except Exception as e:
-                                            print(f'Error al notificar la nueva ubicación del equipo en Odoo: {e}')
-                                    
-                                    
                                     # Busqueda de solicitudes en proceso
                                     try:
                                         domain_filter = [['equipment_id', '=', number_equipment_I],
@@ -3813,6 +3720,101 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                     except Exception as e: 
                                         print(f"Error al obtener información de las solicitudes de instalaci´ón: {e}")
                                         continue 
+                                    # La ubicación se escribe DESPUÉS de crear/actualizar la solicitud: la bitácora de
+                                    # movimientos de Odoo (AA-06/SA-09) toma la fecha del maintenance.request. Va en
+                                    # `finally` para mover el equipo aunque falle la solicitud o su actividad.
+                                    finally:
+                                        # Si el equipo no tiene ubicación definida
+                                        if location_I == False:
+                                        
+                                            # Búsqueda del punto dentro de la base de Odoo
+
+                                            new_location_I = {
+                                                    'x_studio_location': id_punto,
+                                                    'assign_date': f"{fecha}",
+                                                }
+
+                                            # Actualizamos la ubicación en el perfil del equipo
+                                            try:
+                                                update_location_I = odoo_client.write(
+                                                    'maintenance.equipment',
+                                                    [number_equipment_I], 
+                                                    new_location_I
+                                                )
+
+                                                detalle_op(exito, ot, tecnico, fecha, proyecto, punto, tipo_I, modelo_I, serial_I, id,
+                                                        f'Se asocia correctamente el dispositivo con el punto de monitoreo {punto}')                                       
+                                            
+                                            except:
+                                                try:
+                                                    star_location = odoo_client.message_post(
+                                                        'maintenance.equipment',
+                                                        number_equipment_I,
+                                                        f"<p><b>Ubicación de Instalación:</b> [{proyecto}] {punto}</p>"
+                                                    )
+                                                except Exception as e:
+                                                    print(f'Error al notificar la nueva ubicación del equipo en Odoo: {e}')
+                                    
+
+                                        elif location_I != f'[{proyecto}] {punto}' :
+
+                                            new_location_I = {
+                                                'x_studio_location': id_punto,
+                                                'assign_date': f"{dic_trabajo_I['Fecha visita ']}",
+                                            }
+
+
+                                            try:
+
+                                                # Actualización de la ubicación del equipo
+                                                update_location_I = odoo_client.write(
+                                                    'maintenance.equipment',
+                                                    [number_equipment_I],
+                                                    new_location_I
+                                                )
+
+                                                detalle_op(resumen, ot, tecnico, fecha, proyecto, punto, tipo_I, modelo_I, serial_I, id,
+                                                            f'El dispositivo ahora se encuentra en [{proyecto}] {punto}')
+
+                                                # 'Bodega cliente' es el flujo esperado de una instalación (el equipo
+                                                # estaba en bodega esperando terreno): se mueve la ubicación pero NO se
+                                                # notifica 'Cambio de ubicación' (ni chatter ni inbox) para no generar
+                                                # ruido en la bandeja del revisor.
+                                                if location_I != "Bodega cliente":
+
+                                                    attachment_I = odoo_client.create(
+                                                        "ir.attachment",
+                                                        {
+                                                            "name": nombre_archivo_I,
+                                                            "type": "binary",
+                                                            "datas": informe_codificado_I,
+                                                            "res_model": 'maintenance.equipment',
+                                                            "res_id": number_equipment_I,
+                                                            "mimetype": "application/pdf",
+                                                        }
+                                                    )
+
+
+                                                    new_location = odoo_client.message_post(
+                                                        'maintenance.equipment',
+                                                        number_equipment_I,
+                                                        f"<p><b>Cambio de ubicación:</b> {location_I} => [{proyecto}] {punto}</p><p><b>Ejecutor:</b> {tecnico}</p>",
+                                                        attachment_ids=[attachment_I]
+                                                    )
+
+
+                                                    inbox(ot, operators[tecnico], fecha, id_punto, tipo_I, modelo_I, serial_I, id, odoo_client,
+                                                            f'Equipo pasa de {location_I} a [{proyecto}] {punto}). Validar cambio {nombre_archivo_I}',
+                                                            'N',
+                                                            'Cambio de ubicación',
+                                                            'En proceso',
+                                                            nombre_archivo_I,
+                                                            informe_codificado_I)
+
+
+
+                                            except Exception as e:
+                                                print(f'Error al notificar la nueva ubicación del equipo en Odoo: {e}')
 
                                 else:
                                     

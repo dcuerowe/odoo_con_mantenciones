@@ -18,7 +18,7 @@ flowchart TD
     A -->|False| B["write nueva ubicación + assign_date"]
     A -->|"≠ punto"| C["write ubicación + message_post cambio + inbox 'Notificación'"]
     A -->|"= punto"| D["sin cambios de ubicación"]
-    B & C & D --> E["buscar solicitudes de instalación"]
+    S["crear/actualizar solicitud (§2)"] --> A
 ```
 
 ## 2. Selección de solicitud (primera activa, NO proximidad)
@@ -55,6 +55,8 @@ flowchart TD
 | TC-I-08 | t=I (Instrumento) | — | `alcance_I` hardcoded `'IH \| Habilitación de equipo'`; PDF `..._I_I_1.pdf` | mapeo |
 | TC-I-09 | dos equipos (`I (I)` y `I (T)`) en un punto | ambos | dos ciclos; dos PDFs distintos | REQ-PARSE-1 |
 | TC-I-10 | S/N no existe | — | inbox `'S/N no encontrado'`/`'Creación en espera'`; **no** escribe ubicación | REQ-VAL-SN-1 |
+| TC-I-11 | equipo `location≠punto` o `False` | operativo=Sí/No | la solicitud se crea o actualiza **antes** del `write` de ubicación | REQ-VAL-LOC-1 |
+| TC-I-12 | falla `search` o `create` de la solicitud | operativo=Sí | el equipo se mueve igual | REQ-VAL-LOC-1 |
 
 **Campos I:** `I ({t}) | Modelo`, `I ({t}) | Tipo de {dispositivo/tablero}`,
 `I ({t}) | N° de serie`, `I ({t}) | ¿Equipo operativo tras trabajos?`,

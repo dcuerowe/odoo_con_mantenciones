@@ -463,8 +463,10 @@ flowchart TD
     A -->|False| B["Escribir nueva ubicación + assign_date"]
     A -->|Diferente al punto| C["Actualizar ubicación + message_post cambio + inbox Notificación"]
     A -->|Igual| D[Sin cambios de ubicación]
-    B & C & D --> E[Buscar solicitudes de instalación]
+    S["Crear o actualizar la solicitud (9.4)"] --> A
 ```
+
+> **Orden de escritura:** la solicitud se crea o actualiza **antes** de mover el equipo, para que la bitácora de Odoo (AA-06/SA-09) pueda tomar la fecha del `maintenance.request`. El bloque de ubicación va en un `finally`: el equipo se mueve aunque falle la solicitud o su actividad.
 
 ### 9.4 Lógica de Solicitudes
 

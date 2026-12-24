@@ -6,6 +6,29 @@ documenta el defecto, la causa, el cambio y la prueba que lo respalda.
 
 ---
 
+## Módulo I: el equipo se movía antes de crear la solicitud · 2026-12-24
+
+**Severidad:** Media · **Archivos:** `processor.py` (módulo I) · **Estado:** Corregido
+
+### Causa
+
+El `write` de `x_studio_location` se hacía antes de crear o cerrar el `maintenance.request`.
+La bitácora de Odoo (AA-06/SA-09) se dispara con ese `write`, por lo que no podría tomar la
+fecha de la solicitud.
+
+### Corrección
+
+El bloque de ubicación pasó a un `finally` después de la gestión de la solicitud. El equipo se
+mueve aunque falle la solicitud o su actividad. No cambia qué se escribe, solo el orden.
+
+### Verificación
+
+`qa/scaffolding/component/test_process_entrys_i.py`: `test_i_crea_solicitud_antes_de_mover`,
+`test_i_actualiza_solicitud_antes_de_mover` y `test_i_mueve_equipo_aunque_falle_la_solicitud`.
+Pendiente: el cambio de SA-09 en Odoo y su validación en la base test.
+
+---
+
 ## Módulo R: ubicación y `assign_date` no se actualizaban en extracciones · 2026-12-24
 
 **Severidad:** Alta (falla silenciosa) · **Archivos:** `processor.py` (módulo R) · **Estado:** Corregido

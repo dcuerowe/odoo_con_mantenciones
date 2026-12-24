@@ -12,6 +12,7 @@ solicitud activa (no por proximidad). processor.py L3004-3605.
 """
 
 import pandas as pd
+import pytest
 
 import processor
 
@@ -102,6 +103,70 @@ def test_i_ubicacion_coincide_no_mueve(patch_externals, spy):
     _punto_ok(spy)
     _run(spy, _i_df(operativo="Sí"))
     assert _eq_loc_writes(spy) == [], "ubicación coincide: no debe reescribir x_studio_location"
+
+
+# ---------- orden: la solicitud va ANTES que la ubicación ---------- #
+def _idx(spy, cond):
+    return [n for n, c in enumerate(spy.calls) if cond(c)]
+
+
+def _es_mov(c):
+    return (c.method == "write" and c.model == "maintenance.equipment"
+            and "x_studio_location" in c.args[1])
+
+
+@pytest.mark.parametrize("loc_previa", [False, "Bodega cliente", "[Otro] Punto X"])
+@pytest.mark.parametrize("operativo", ["Sí", "No"])
+@pytest.mark.parametrize("previas", ["sin_solicitudes", "solo_finalizadas"])
+def test_i_crea_solicitud_antes_de_mover(patch_externals, spy, loc_previa, operativo, previas):
+    """SA-09 toma la fecha del movimiento desde el maintenance.request: al mover el
+    equipo la solicitud ya debe existir, con su tipo y su fecha."""
+    spy.set_default("search_read", "maintenance.equipment", _equipo(loc_name=loc_previa))
+    _punto_ok(spy)
+    if previas == "solo_finalizadas":
+        spy.set_default("search", "maintenance.request", [501])
+        spy.set_default("read", "maintenance.request",
+                        [{"schedule_date": "2026-01-01", "stage_id": [5, "Finalizado"],
+                          "name": "a", "archive": False}])
+    _run(spy, _i_df(operativo=operativo))
+    crea = _idx(spy, lambda c: c.method == "create" and c.model == "maintenance.request")
+    tipo = _idx(spy, lambda c: c.method == "write" and c.model == "maintenance.request"
+                and "x_studio_tipo_de_trabajo" in c.args[1])
+    mueve = _idx(spy, _es_mov)
+    assert len(crea) == 1 and tipo and len(mueve) == 1, spy.dump()
+    assert crea[0] < tipo[0] < mueve[0], spy.dump()
+    vals = spy.calls[mueve[0]].args[1]
+    assert vals["x_studio_location"] == PUNTO_ID
+    assert str(vals["assign_date"]).startswith("2026-05-26")
+
+
+def test_i_actualiza_solicitud_antes_de_mover(patch_externals, spy):
+    spy.set_default("search_read", "maintenance.equipment", _equipo(loc_name="Bodega cliente"))
+    _punto_ok(spy)
+    spy.set_default("search", "maintenance.request", [501])
+    spy.set_default("read", "maintenance.request",
+                    [{"schedule_date": "2026-05-01", "stage_id": [2, "Nuevo"], "name": "a", "archive": False}])
+    _run(spy, _i_df(operativo="Sí"))
+    cierre = _idx(spy, lambda c: c.method == "write" and c.model == "maintenance.request"
+                  and "close_date" in c.args[1])
+    mueve = _idx(spy, _es_mov)
+    assert cierre and len(mueve) == 1 and cierre[-1] < mueve[0], spy.dump()
+
+
+@pytest.mark.parametrize("metodo", ["search", "create"])
+def test_i_mueve_equipo_aunque_falle_la_solicitud(patch_externals, spy, monkeypatch, metodo):
+    spy.set_default("search_read", "maintenance.equipment", _equipo(loc_name="Bodega cliente"))
+    _punto_ok(spy)
+    original = getattr(spy, metodo)
+
+    def falla(model, *a, **k):
+        if model == "maintenance.request":
+            raise RuntimeError("Odoo rechaza la operación")
+        return original(model, *a, **k)
+
+    monkeypatch.setattr(spy, metodo, falla)
+    _run(spy, _i_df(operativo="Sí"))
+    assert len(_eq_loc_writes(spy)) == 1, spy.dump()
 
 
 # ---------- crear ---------- #
