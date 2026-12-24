@@ -27,6 +27,15 @@ def add_choices_to_field(domain: str, api_key: str, field_id: int, new_points: l
     field_data = response.json()
     current_choices = field_data.get("choices", [])
 
+    # Omitir las que ya existen
+    existing = {choice.get("value") for choice in current_choices}
+    for point in new_points:
+        if point in existing:
+            print(f"Ya existía en Freshdesk: {point}")
+    new_points = [point for point in dict.fromkeys(new_points) if point not in existing]
+    if not new_points:
+        return field_data
+
     # 2. Transformar los strings en diccionarios {label: x, value: x}
     start_position = len(current_choices) + 1
     formatted_new_choices = [
