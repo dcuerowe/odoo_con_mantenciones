@@ -26,7 +26,7 @@ flowchart TD
     CE -->|I| CEI["solicitud Calibración del equipo entrante (stage=5, team Metrocal)<br/>+ Instalación; equipo → location = id_punto"]
 
     DAN --> DE{"t"}
-    DE -->|E| DEE["Extracción stage=5; location: 594 si Bodega, 593 si Lab, si no False<br/>assign_date=False"]
+    DE -->|E| DEE["Extracción stage=5; location: 594 si Bodega, 593 si Lab, si no False<br/>assign_date=fecha"]
     DE -->|I| DEI["Instalación stage=5; equipo → location = id_punto"]
 ```
 
@@ -79,9 +79,9 @@ sequenceDiagram
 | TC-R-03 | #2                                               | E, Bodega cliente           | solo `create` Extracción stage=5; equipo→`594`; **no** crea Calibración                                     | REQ-STAGE-1               |
 | TC-R-04 | #3 con Calibración del entrante en proceso      | I                           | `write` Calibración entrante stage=5 (team2, tec Metrocal); `create` Instalación stage=5; equipo→`id_punto`     | REQ-REQSEL-1              |
 | TC-R-05 | #3 sin solicitud previa del entrante             | I                           | crea según lógica; equipo→`id_punto` con `assign_date=fecha`                                                      | REQ-REQSEL-1              |
-| TC-R-06 | #4                                               | E, Bodega                   | `create` Extracción stage=5; equipo→`594`; `assign_date=False`                                                        | mapeo                     |
+| TC-R-06 | #4                                               | E, Bodega                   | `create` Extracción stage=5; equipo→`594`; `assign_date=fecha`                                                        | mapeo                     |
 | TC-R-07 | #5                                               | E, Lab                      | Extracción stage=5; equipo→`593`                                                                                     | mapeo                     |
-| TC-R-08 | #6                                               | E, alcance='Otro'           | Extracción stage=5; equipo→`False`; `assign_date=False`                            | borde                     |
+| TC-R-08 | #6                                               | E, alcance='Otro'           | Extracción stage=5; equipo→`False`; `assign_date=fecha`                            | borde                     |
 | TC-R-09 | #7                                               | I                           | Instalación stage=5; equipo→`id_punto`                                                                               | mapeo                     |
 | TC-R-10 | par completo E+I en una submission               | E e I                       | dos ciclos;**un PDF por par**: `informe_OT-{ot}_{punto}_R_E_1.pdf` y `..._R_I_1.pdf`                           | REQ-PDF-1                 |
 | TC-R-11 | followers                                        | cualquier create de request | la solicitud agrega followers `5205` y `172`                                                                         | REQ-INBOX-1               |

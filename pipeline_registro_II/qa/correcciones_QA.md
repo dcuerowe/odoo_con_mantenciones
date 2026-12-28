@@ -6,6 +6,21 @@ documenta el defecto, la causa, el cambio y la prueba que lo respalda.
 
 ---
 
+## Módulo R: `assign_date` con la fecha de la visita en extracciones · 2026-12-28
+
+**Tipo:** Cambio de regla · **Archivos:** `processor.py` (módulo R) · **Estado:** Aplicado
+
+Antes, al extraer un equipo, `assign_date` quedaba vacío. Ahora se carga la fecha de la visita en
+todas las extracciones que mueven el equipo: Laboratorio, Bodega cliente o destino no reconocido.
+El campo pasa a indicar desde cuándo está el equipo en su ubicación actual.
+
+La calibración sin `Destino` no cambia: no se mueve el equipo y queda a revisión manual.
+
+**Verificación:** `test_r_ubicacion_y_assign_date` y
+`test_r_mueve_equipo_con_tecnico_o_tipo_no_mapeado`. Pendiente: validar con una OT real.
+
+---
+
 ## Módulo I: el equipo se movía antes de crear la solicitud · 2026-12-24
 
 **Severidad:** Media · **Archivos:** `processor.py` (módulo I) · **Estado:** Corregido

@@ -401,13 +401,15 @@ flowchart TD
     A{"t"}
     A -->|E| B["Crear Extracción (stage=5 inicial 4, luego write a 5) + close_date"]
     B --> B1["new_location_E: 594 si destino='Bodega cliente', 593 si 'Laboratorio | Metrocal', si no False"]
-    B1 --> B2["assign_date=False"]
+    B1 --> B2["assign_date=fecha"]
 
     A -->|I| C["Crear Instalación stage=5 + close_date + feedback"]
     C --> C1["Actualizar x_studio_location=id_punto, assign_date=fecha"]
 ```
 
 > **Orden de escritura:** en todas las ramas de R, `_actualizar_ubicacion_equipo()` escribe `x_studio_location` y `assign_date` justo después de crear la solicitud de Extracción/Instalación, antes del inbox y del cierre de actividad. Así, un fallo en esos pasos no deja al equipo con la ubicación anterior.
+>
+> **`assign_date`:** siempre es la fecha de la visita, también en extracciones (Laboratorio, Bodega cliente o destino no reconocido). Indica desde cuándo está el equipo en su ubicación actual, no solo cuándo se instaló.
 >
 > **Sin `Destino` (E):** se avisa al inbox (`'M'`). En "Ciclo de calibración" no se crea solicitud ni se mueve el equipo; en los demás motivos la extracción continúa y el equipo queda sin ubicación.
 

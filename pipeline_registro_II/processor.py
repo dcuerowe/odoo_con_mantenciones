@@ -206,8 +206,9 @@ def _fijar_tipo_trabajo(odoo_client, request_id, tipo_trabajo):
 def _actualizar_ubicacion_equipo(odoo_client, equipment_id, ubicacion, fecha_asignacion):
     """Escribe x_studio_location y assign_date en el equipo (módulo R).
 
-    Extracción: ubicación de destino y assign_date vacío (False).
+    Extracción: ubicación de destino (False si no se reconoce) y fecha de la visita.
     Instalación: id del punto y fecha de la visita.
+    assign_date indica desde cuándo está el equipo en su ubicación actual.
     Solo deben ir campos existentes en maintenance.equipment: con uno inválido
     (p.ej. 'archive', que es de maintenance.request) Odoo rechaza todo el write.
     """
@@ -2168,7 +2169,7 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
 
                                                                 # Antes del inbox y del cierre de actividad: un fallo ahí no debe
                                                                 # dejar al equipo con la ubicación anterior.
-                                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 593, False) # Laboratorio
+                                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 593, fecha) # Laboratorio
 
                                                                 follow = odoo_client.message_subscribe(
                                                                         'maintenance.request',
@@ -2315,7 +2316,7 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
 
                                                                 # Antes del inbox y del cierre de actividad: un fallo ahí no debe
                                                                 # dejar al equipo con la ubicación anterior.
-                                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 593, False) # Laboratorio
+                                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 593, fecha) # Laboratorio
 
                                                                 follow = odoo_client.message_subscribe(
                                                                         'maintenance.request',
@@ -2460,7 +2461,7 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
 
                                                             # Antes del inbox y del cierre de actividad: un fallo ahí no debe
                                                             # dejar al equipo con la ubicación anterior.
-                                                            _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 593, False) # Laboratorio
+                                                            _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 593, fecha) # Laboratorio
 
                                                             follow = odoo_client.message_subscribe(
                                                                     'maintenance.request',
@@ -2560,7 +2561,7 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
 
                                                     # Antes del inbox y del cierre de actividad: un fallo ahí no debe
                                                     # dejar al equipo con la ubicación anterior.
-                                                    _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 594, False) # Bodega cliente
+                                                    _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, 594, fecha) # Bodega cliente
 
                                                     follow = odoo_client.message_subscribe(
                                                             'maintenance.request',
@@ -2914,7 +2915,7 @@ def process_entrys(ordered_responses, API_key_c, resumen, exito, odoo_client, sh
                                                     ubicacion_E = 593
                                                 else:
                                                     ubicacion_E = False
-                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, ubicacion_E, False)
+                                                _actualizar_ubicacion_equipo(odoo_client, number_equipment_R, ubicacion_E, fecha)
 
                                                 follow = odoo_client.message_subscribe(
                                                         'maintenance.request',

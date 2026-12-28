@@ -188,7 +188,7 @@ ENTRA = {"x_studio_location": PUNTO_ID, "assign_date": FECHA}
 
 
 def _sale(loc):
-    return {"x_studio_location": loc, "assign_date": False}
+    return {"x_studio_location": loc, "assign_date": FECHA}
 
 
 def _escenario(spy, monkeypatch, calibraciones=None):
